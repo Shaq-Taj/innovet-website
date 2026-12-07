@@ -1,9 +1,7 @@
 /* InnoVet homepage intro (3D).
-   A flag-colored bald eagle, built as a real-time 3D model with three.js, flies through three planes of
-   motion while the camera follows it:
-     1. side view: it crosses the screen left to right in profile,
-     2. overhead: the camera cranes up as the eagle banks into a wide loop away from the viewer,
-     3. head-on: it climbs, rolls over and dives straight at the viewer, slamming into the V of the logo.
+   A flag-colored bald eagle, built as a real-time 3D model with three.js, enters from the far left,
+   flies right across the screen in one smooth arc, and barrel-rolls in toward the viewer, slamming
+   into the V of the logo.
    The impact (flash, shake, shockwave, stars) opens the page outward from the V.
    - Plays on a fresh visit to the homepage (not when arriving from another page on this site).
      Add ?intro to the address to force it (for testing).
@@ -53,7 +51,7 @@
   style.textContent = css;
   document.head.appendChild(style);
 
-  var SEG = 34, segs = '', i;
+  var SEG = 44, segs = '', i;
   for (i = 0; i < SEG; i++) segs += '<path class="r" fill="none" stroke="' + RED + '" stroke-linecap="round"/><path class="b" fill="none" stroke="#2E4E8C" stroke-linecap="round"/>';
   var burst = '';
   for (i = 0; i < 16; i++) {
@@ -267,6 +265,9 @@
     var mirror = new T3.Group(); mirror.scale.z = -1; model.add(mirror);
     var wR = makeWing(); mirror.add(wR.shoulder);
     var SPAN = 2 * (0.2 + ARM + HAND + 0.8);
+    /* fixed points off each wing end for the vapor trails (they follow banking and the roll, not the flapping) */
+    var trailL = new T3.Object3D(), trailR = new T3.Object3D();
+    trailL.position.set(-0.45, 0.05, 2.15); trailR.position.set(-0.45, 0.05, -2.15); model.add(trailL); model.add(trailR);
 
     /* wing pose: elev = raise angle, lag = extra hand angle, fold = hand swept back, sweep = whole wing swept back */
     var cur = { elev: 0.1, lag: 0, fold: 0, sweep: 0 };
@@ -301,12 +302,11 @@
       Vh = r.height * 0.62 * (2 * halfH * 0.5 / H);              /* V height in world units at the impact depth */
       endScale = (6 * Vh) / SPAN; /* wingspan at impact = 6x the V's height, so it hits big */
       birdCurve = new T3.CatmullRomCurve3([
-        [-17, 0.3, -1], [-8, 1.1, 0.2], [0, 0.2, 0.6], [6, 0.9, -1.2],          /* 1: side plane, left to right */
-        [8.5, 1.4, -7], [3.5, 1.9, -12.5], [-4, 2.3, -11.5],                     /* 2: horizontal loop, away from camera */
-        [-3, 4.8, -14], [-1.5, 5.4, -7.5], [V.x * 0.7, V.y + 2.6, 1.2], [V.x, V.y, 5] /* 3: wingover, then a steep dive at the viewer, slamming into the V */
+        [-19, 1.6, -3], [-11, 2.2, -2.2], [-4.5, 2.0, -0.8],    /* enters from far left, flying right in profile */
+        [V.x - 1.6, V.y + 1.1, 2.4], [V.x, V.y, 5]               /* arcs in toward the viewer, barrel-rolling into the V */
       ].map(V3), false, 'centripetal');
-      camCurve = new T3.CatmullRomCurve3([[-3, 0.9, 13.5], [2, 1.3, 13], [7.5, 7.5, 6.5], [0.5, 9, 5], [-3, 4.5, 9], CAM_END.toArray()].map(V3));
-      tgtCurve = new T3.CatmullRomCurve3([[-3, 0.6, 0], [2, 0.6, -0.5], [3.5, 1, -7], [-1, 1.8, -9.5], [-2, 3, -6], [0, 0, 0]].map(V3));
+      camCurve = new T3.CatmullRomCurve3([[-1.2, 0.8, 12.5], [-0.5, 0.4, 11], CAM_END.toArray()].map(V3));
+      tgtCurve = new T3.CatmullRomCurve3([[-1.5, 0.8, -1], [-0.6, 0.4, -0.5], [0, 0, 0]].map(V3));
     }
     onResize = function () { layout(); };
     window.addEventListener('resize', onResize);
@@ -315,11 +315,11 @@
     var NS = 400, cum = [0];
     for (i = 1; i <= NS; i++) {
       var tt = i / NS;
-      cum.push(cum[i - 1] + 1.05 + 0.2 * (1 - tt) - 0.38 * Math.exp(-Math.pow((tt - 0.52) / 0.14, 2)) + 1.1 * smooth(0.76, 1, tt));
+      cum.push(cum[i - 1] + 1 + 0.7 * smooth(0.55, 1, tt));
     }
     function birdU(t) { var f = clamp(t, 0, 1) * NS, j = Math.min(Math.floor(f), NS - 1); return lerp(cum[j], cum[j + 1], f - j) / cum[NS]; }
 
-    var FLY = 3200, IMPACT_HOLD = 260, REVEAL = 720;
+    var FLY = 3000, IMPACT_HOLD = 260, REVEAL = 720;
     var t0 = 0, last = 0, phase = 0, bank = 0, roll = 0, prevV = null, impactAt = 0, revealAt = 0;
     var histT = [], histB = [];
     var tmpA = new T3.Vector3(), tmpB = new T3.Vector3(), up = new T3.Vector3(0, 1, 0), mtx = new T3.Matrix4(), qRoll = new T3.Quaternion(), xAx = new T3.Vector3(1, 0, 0);
@@ -348,12 +348,19 @@
       obj.getWorldPosition(out); out.project(camera);
       return [(out.x + 1) / 2 * W, (1 - out.y) / 2 * H];
     }
+    /* trail points are low-pass filtered, then drawn as quadratic curves through segment midpoints */
+    function pushSmooth(hist, p, w) {
+      var prev = hist[hist.length - 1];
+      hist.push(prev ? [lerp(prev[0], p[0], 0.45), lerp(prev[1], p[1], 0.45), w] : [p[0], p[1], w]);
+      if (hist.length > SEG + 3) hist.shift();
+    }
+    function mid(a, b) { return ((a[0] + b[0]) / 2).toFixed(1) + ' ' + ((a[1] + b[1]) / 2).toFixed(1); }
     function drawTrail(hist, segEls, alpha) {
       for (var j = 0; j < SEG; j++) {
-        var a = hist[hist.length - 1 - j], b = hist[hist.length - 2 - j], el = segEls[j];
-        if (!a || !b || alpha <= 0) { el.setAttribute('d', ''); continue; }
+        var a = hist[hist.length - 1 - j], b = hist[hist.length - 2 - j], c = hist[hist.length - 3 - j], el = segEls[j];
+        if (!a || !b || !c || alpha <= 0) { el.setAttribute('d', ''); continue; }
         var k = 1 - j / SEG;
-        el.setAttribute('d', 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1));
+        el.setAttribute('d', 'M' + mid(a, b) + ' Q' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + ' ' + mid(b, c));
         el.setAttribute('stroke-width', (5 * k * a[2] + 0.4).toFixed(2));
         el.setAttribute('stroke-opacity', (0.6 * k * alpha).toFixed(3));
       }
@@ -384,26 +391,26 @@
       var T = Math.min(t / FLY, 1);
 
       /* camera: dolly and crane between the three viewpoints, softly following the bird */
-      var uc = easeInOut(clamp(T / 0.9, 0, 1));
+      var uc = easeInOut(clamp(T / 0.8, 0, 1));
       camCurve.getPointAt(uc, camera.position);
       var target = tgtCurve.getPointAt(uc, tmpB.clone());
 
       if (!impactAt) {
-        roll = Math.PI * 2 * easeInOut(clamp((T - 0.36) / 0.14, 0, 1)); /* barrel roll into the loop */
+        roll = Math.PI * 2 * easeInOut(clamp((T - 0.62) / 0.3, 0, 1)); /* barrel roll into the V */
         var u = birdU(T);
         var pos = birdCurve.getPointAt(u), ahead = birdCurve.getPointAt(Math.min(u + 0.002, 1)), vel;
         if (u > 0.998) vel = pos.clone().sub(birdCurve.getPointAt(u - 0.002)); else vel = ahead.sub(pos);
         var fwd = orient(pos, vel, dt);
-        var follow = 0.5 * (1 - smooth(0.6, 0.86, T));
+        var follow = 0.12 * (1 - smooth(0.45, 0.78, T));
         target.lerp(pos, follow);
-        model.scale.setScalar(lerp(1.1 * sizeK, endScale, smooth(0.84, 1, T)));
+        model.scale.setScalar(lerp(1.1 * sizeK, endScale, smooth(0.55, 1, T)));
 
         /* wings */
         var climb = fwd.y;
         if (T > 0.975) {            /* flare: wings thrown wide and forward to brake into the V */
           toward({ elev: 0.42, lag: 0.3, fold: -0.2, sweep: -0.22 }, 0.35);
-        } else if (T > 0.9) {       /* stoop: wings tucked back for the dive */
-          toward({ elev: 0.2, lag: -0.1, fold: 1.05, sweep: 0.55 }, 0.12);
+        } else if (T > 0.6) {       /* wings held wide and steady through the barrel roll */
+          toward({ elev: 0.14, lag: 0.04, fold: 0.15, sweep: 0.12 }, 0.08);
         } else {
           var gliding = climb < -0.22;
           phase += dt * 2 * Math.PI * (gliding ? 1.4 : 3.6 + 1.6 * Math.max(climb, 0)) / 1000;
@@ -412,8 +419,8 @@
         }
         applyPose(cur, bank * 0.15);
 
-        logo.style.opacity = T > 0.68 ? '1' : '0';
-        setSpeedLines(smooth(0.9, 0.99, T), now);
+        logo.style.opacity = T > 0.35 ? '1' : '0';
+        setSpeedLines(smooth(0.82, 0.99, T), now);
         if (T >= 1) impact(now);
       } else {
         /* impact: the bird is driven into the V, the stage shakes, then the page opens from the V */
@@ -435,22 +442,19 @@
       }
       /* camera energy: handheld sway, roll with the bird's banks, field of view widens with speed.
          All of it settles out before impact so the bird lands exactly on the V. */
-      var settle = impactAt ? 0 : 1 - smooth(0.8, 0.93, T);
-      camera.position.x += Math.sin(now / 47) * 0.05 * settle;
-      camera.position.y += Math.cos(now / 61) * 0.05 * settle;
+      var settle = impactAt ? 0 : 1 - smooth(0.7, 0.9, T);
       camera.lookAt(target);
-      camera.rotateZ(-bank * 0.3 * settle);
+      camera.rotateZ(-bank * 0.12 * settle);
       var spd = (birdU(Math.min(T + 0.01, 1)) - birdU(T)) * 100;
-      var fov = vfov * (1 + 0.16 * clamp(spd - 0.85, 0, 1.4) * settle);
+      var fov = vfov * (1 + 0.08 * clamp(spd - 0.9, 0, 1) * settle);
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       motes.rotation.y += dt * 0.00002;
 
       /* vapor trails from both wingtips, projected to the screen */
       if (bird.visible) {
         var dist = camera.position.distanceTo(bird.position), wk = model.scale.x * 10 / Math.max(dist, 1);
-        var a1 = project(wL.tip, tmpA), a2 = project(wR.tip, tmpA);
-        histT.push([a1[0], a1[1], wk]); histB.push([a2[0], a2[1], wk]);
-        if (histT.length > SEG + 2) { histT.shift(); histB.shift(); }
+        var a1 = project(trailL, tmpA), a2 = project(trailR, tmpA);
+        pushSmooth(histT, a1, wk); pushSmooth(histB, a2, wk);
       }
       var ta = impactAt ? 0 : 1 - smooth(0.9, 0.98, T);
       drawTrail(histT, redSegs, ta); drawTrail(histB, blueSegs, ta);

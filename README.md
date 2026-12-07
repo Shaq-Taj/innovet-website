@@ -46,16 +46,12 @@ Use a server rather than double-clicking the files, so links, fonts and the 3D c
 
 ## Homepage intro animation
 
-`assets/intro.js` (loaded at the top of `index.html`) plays a short 3D intro when someone first opens the homepage. It's a real-time three.js scene with a flag-colored bald eagle model. The flight and tail feathers are red and white stripes, the coverts and back are blue with white stars, and it has a white head and yellow beak. The eagle flies through three planes of motion while the camera follows it:
-
-1. **Side view:** it crosses the screen left to right in profile, beating its wings, then barrel-rolls into the next turn.
-2. **Overhead:** the camera cranes up as the eagle banks into a wide loop away from the viewer.
-3. **Head-on:** it climbs, rolls over, and stoops in a steep dive at the viewer, slamming into the V of the logo. A flash, screen shake, shockwave rings and a star burst follow, then the page opens outward from the V.
+`assets/intro.js` (loaded at the top of `index.html`) plays a short 3D intro when someone first opens the homepage. It's a real-time three.js scene with a flag-colored bald eagle model. The flight and tail feathers are red and white stripes, the coverts and back are blue with white stars, and it has a white head and yellow beak. It enters from the far left edge and flies right across the screen in one smooth arc. As it nears the middle it barrel-rolls in toward the viewer and slams into the V of the logo, trailing red and blue vapor ribbons from its wingtips. A flash, screen shake, shockwave rings and a star burst follow, then the page opens outward from the V.
 
 - It runs for about 4 seconds. Any click, tap or key press, or the **Skip intro** button, ends it right away.
 - It does not play when a visitor comes back to the homepage from another page on the site, when their system is set to reduce motion, or if WebGL/three.js is unavailable.
 - To force it to play (for testing), open `index.html?intro`.
-- It uses the three.js already loaded by `index.html` (r128). The eagle is original artwork built in code by `makeWing()` and the lines after it. The flight path is `birdCurve` and the camera moves are `camCurve`/`tgtCurve` in `layout()`. Timing is set by `FLY`, `IMPACT_HOLD` and `REVEAL`. The landing point is set by `VX`/`VY`, which give the V's position as fractions of the logo image.
+- It uses the three.js already loaded by `index.html` (r128). The eagle is original artwork built in code by `makeWing()` and the lines after it. The flight path is `birdCurve` and the camera move is `camCurve`/`tgtCurve` in `layout()`; the barrel roll is the `roll` line in `frame()`. Timing is set by `FLY`, `IMPACT_HOLD` and `REVEAL`. The landing point is set by `VX`/`VY`, which give the V's position as fractions of the logo image.
 - To turn the intro off, remove the `<script src="assets/intro.js"></script>` line from `index.html`.
 
 ## SEO
